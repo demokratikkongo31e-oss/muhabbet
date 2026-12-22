@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Muhabbet</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#07060f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{color-scheme:dark;--c:#00f0ff;--p:#ff2bd6;--v:#8b5cff}
+*{box-sizing:border-box}
+body{margin:0;font:17px system-ui,sans-serif;background:radial-gradient(circle at top,#1a1040,#07060f 60%);color:#eef;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+input,button{font:inherit;border:1px solid #8b5cff66;border-radius:14px;padding:10px;background:#12102a;color:#eef;outline:none;transition:.25s}
+input:focus{border-color:var(--c);box-shadow:0 0 12px var(--c)}
+button{cursor:pointer;background:linear-gradient(135deg,#4a22b8,#a3148e);box-shadow:0 0 8px #8b5cff88}
+button:hover{box-shadow:0 0 16px var(--p)}
+button:active{transform:scale(.94)}
+h2{text-align:center;text-shadow:0 0 8px var(--c),0 0 24px var(--v)}
+.box{margin:auto;width:min(92%,360px);display:flex;flex-direction:column;gap:12px}
+#app{flex:1;display:flex;min-height:0}
+nav{width:128px;background:#0c0a1dcc;border-right:1px solid var(--v);box-shadow:0 0 18px #8b5cff55;padding:6px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+#mename{color:var(--c);text-shadow:0 0 8px var(--c)}
+#list{display:flex;flex-direction:column;flex:1;gap:4px}
+#list button{background:none;border-color:transparent;box-shadow:none;text-align:left;overflow-wrap:anywhere}
+#list button.on{border-color:var(--c);box-shadow:0 0 12px #00f0ff88,inset 0 0 10px #00f0ff33}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.bar{display:flex;gap:6px;padding:6px;align-items:center;flex-wrap:wrap}
+#log{flex:1;overflow:auto;padding:10px 8px;display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+.m{max-width:85%;align-self:flex-start;padding:8px 12px;border-radius:16px 16px 16px 4px;border:1px solid var(--p);box-shadow:0 0 10px #ff2bd655;background:#1d0f2b;animation:in .25s ease}
+.m.me{align-self:flex-end;border-radius:16px 16px 4px 16px;border-color:var(--c);box-shadow:0 0 10px #00f0ff55;background:#0a1e2e}
+.m small{display:block;text-align:right;font-size:11px;color:#99a}
+.m small.seen{color:var(--c);text-shadow:0 0 6px var(--c)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+audio{width:220px;max-width:100%;display:block}
+video{width:100%;max-height:50dvh;background:#000}
+#txt{flex:1;min-width:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+main{background-size:cover;background-position:center}
+#app.chat nav{display:none}
+@media(min-width:600px){#app.chat nav{display:flex}#menu{display:none}}
+@media(max-width:599px){
+nav{width:100%;padding:14px;gap:12px;border:0}
+nav button,#list button{font-size:20px;padding:16px}
+#mename{font-size:24px}
+#app:not(.chat) main{display:none}
+}
+</style>
+</head>
+<body>
+<div id="login" class="box">
+  <h2>Muhabbet</h2>
+  <input id="user" placeholder="Kullanıcı adı seç" autocapitalize="none">
+  <button id="in">Gir</button>
+</div>
+<div id="app" hidden>
+  <nav>
+    <b id="mename"></b>
+    <button id="add">Arkadaş ekle</button>
+    <div id="list"></div>
+    <button id="perm">🎤 Mikrofon izni</button>
+    <button id="bgpick">🖼 Arka plan</button>
+    <button id="bgdel" hidden>Arka planı sil</button>
+    <input id="bgfile" type="file" accept="image/*" hidden>
+    <button id="link">Davet linki</button>
+    <button id="out">Çıkış</button>
+  </nav>
+  <main>
+    <div class="bar"><button id="menu" aria-label="Arkadaş listesi">☰</button><b id="title" style="flex:1">Arkadaş ekle veya seç</b><button id="call" hidden>📞 Ara</button></div>
+    <div id="ring" class="bar" hidden><span id="who"></span><button id="yes">Aç</button><button id="no">Reddet</button></div>
+    <div id="callbox" hidden>
+      <video id="video" autoplay playsinline muted controls></video>
+      <audio id="au" autoplay></audio>
+      <div class="bar"><span id="state"></span><button id="mute">Mikrofonu kapat</button><button id="share">Ekran paylaş</button><button id="end">Bitir</button></div>
+    </div>
+    <div id="log"></div>
+    <div class="bar"><input id="txt" placeholder="Mesaj yaz"><button id="mic">🎤</button><button id="send">Gönder</button></div>
+  </main>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),el=t=>document.createElement(t);
+const P='mhbt7q-',valid=n=>/^[a-z0-9]{3,16}$/.test(n);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v,(key,val)=>key==='a'?undefined:val))}catch{}};
+const invite=location.hash.startsWith('#ekle=')?location.hash.slice(6):'';
+let me=load('me'),friends=load('friends',[]),hist=load('hist',{});
+let peer,cur,rec,mic,scr,partner,call,shareOut,shareIn,ringing;
+const conns={},trying={},reqs={},unread={};
+const queue=load('queue',{}),keep=()=>{try{localStorage.setItem('queue',JSON.stringify(queue))}catch{}};
+let tries=0,retry;
+
+const nameOf=c=>c.peer.slice(P.length);
+const ringName=()=>ringing&&nameOf(ringing);
+const tell=(n,d)=>conns[n]?.send(d);
+const play=(id,s)=>{$(id).srcObject=s;$(id).play().catch(()=>{})};
+
+function start(){
+  clearTimeout(retry);$('in').textContent='Bağlanıyor…';
+  peer?.destroy();
+  peer=new Peer(P+me);
+  peer.on('open',()=>{
+    tries=0;$('in').textContent='Gir';$('login').hidden=true;$('app').hidden=false;$('mename').textContent=me;
+    if(valid(invite)&&invite!==me)befriend(invite);
+    draw();friends.forEach(dial);
+    if(!asked){asked=true;navigator.permissions?.query({name:'microphone'}).then(p=>p.state==='prompt'&&askMic(true)).catch(()=>{})}
+  });
+  peer.on('connection',c=>{
+    if(friends.includes(nameOf(c)))wire(c);else{reqs[nameOf(c)]=c;draw()}
+  });
+  peer.on('call',c=>{
+    const n=nameOf(c);
+    if(c.metadata==='screen'){
+      if(n!==partner)return c.close();
+      shareIn=c;c.on('stream',s=>play('video',s));c.answer();
+    }else if(!friends.includes(n)||partner||ringing){tell(n,{t:'bye'});c.close()}
+    else{ringing=c;$('who').textContent=n+' arıyor';$('ring').hidden=false;$('app').classList.add('chat')}
+  });
+  peer.on('disconnected',()=>setTimeout(()=>peer.destroyed||!peer.disconnected||peer.reconnect(),3000));
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'){
+      if(!$('app').hidden)return;
+      if(++tries<6)retry=setTimeout(start,4000);
+      else{tries=0;$('in').textContent='Gir';alert('Bu ad şu an kullanımda. Başka ad dene ya da biraz bekle.')}
+    }else if(e.type!=='peer-unavailable'&&$('app').hidden){$('in').textContent='Gir';alert('Sunucuya bağlanılamadı: '+e.type)}
+  });
+}
+
+function dial(n){
+  if(conns[n]||!peer?.open)return;
+  trying[n]?.close();
+  wire(trying[n]=peer.connect(P+n,{reliable:true}));
+}
+function wire(c){
+  const n=nameOf(c);
+  const up=()=>{conns[n]=c;delete trying[n];draw();seen(n);c.send({t:'hi'})};
+  c.open?up():c.on('open',up);
+  c.on('data',d=>{
+    if(d.t==='hi')(queue[n]||[]).forEach(q=>c.send(q));
+    else if(d.t==='got'){
+      queue[n]=(queue[n]||[]).filter(q=>q.id!==d.id);keep();
+      (hist[n]||[]).forEach(m=>{if(m.f===me&&m.id===d.id)delete m.w});save('hist',hist);
+      const s=n===cur&&$('log').querySelector(`small[data-id="${d.id}"]`);
+      if(s&&!s.className)s.textContent='✓ Gönderildi';
+    }
+    else if(d.t==='bye'){if(n===partner||n===ringName())hang(false)}
+    else if(d.t==='off'){if(n===partner)$('video').srcObject=null}
+    else if(d.t==='seen'){
+      (hist[n]||[]).forEach(m=>{if(m.f===me&&m.id<=d.id)m.s=1});save('hist',hist);
+      if(n===cur)$('log').querySelectorAll('small').forEach(s=>{if(+s.dataset.id<=d.id){s.textContent='✓✓ Görüldü';s.className='seen'}});
+    }
+    else if(d.x||d.a){
+      c.send({t:'got',id:d.id});
+      if(!(hist[n]||[]).some(m=>m.f===n&&m.id===d.id))add(n,{f:n,x:d.x,a:d.a,id:d.id});
+    }
+  });
+  c.on('close',()=>{
+    if(conns[n]!==c)return;
+    delete conns[n];draw();
+    if(n===partner||n===ringName())hang(false);
+  });
+}
+setInterval(()=>friends.forEach(dial),15000);
+
+function befriend(n){
+  if(!friends.includes(n)){friends.push(n);save('friends',friends)}
+  const c=reqs[n];delete reqs[n];
+  c?.open?wire(c):dial(n);
+  draw();
+}
+function draw(){
+  $('list').textContent='';
+  $('menu').textContent=Object.keys(unread).length||Object.keys(reqs).length?'☰🔴':'☰';
+  const item=(text,fn,on)=>{const b=el('button');b.textContent=text;b.onclick=fn;if(on)b.className='on';$('list').append(b)};
+  for(const n of friends)item((conns[n]?'🟢 ':'⚫ ')+n+(unread[n]?' 🔴':''),()=>openChat(n),cur===n);
+  for(const n in reqs)item('✅ Kabul et: '+n,()=>befriend(n));
+}
+function seen(n){
+  if(n!==cur||document.visibilityState!=='visible'||!$('log').offsetParent)return;
+  const m=(hist[n]||[]).findLast(m=>m.f===n&&m.id);
+  if(m)tell(n,{t:'seen',id:m.id});
+}
+document.addEventListener('visibilitychange',()=>seen(cur));
+function line(m){
+  const p=el('div');p.className=m.f===me?'m me':'m';
+  if(m.a){const a=el('audio');a.controls=true;a.src=m.a;p.append(a)}
+  else p.append(m.x||'🎤 (eski sesli mesaj saklanmadı)');
+  if(m.f===me){const s=el('small');s.dataset.id=m.id;s.textContent=m.s?'✓✓ Görüldü':m.w?'🕓 Bekliyor':'✓ Gönderildi';if(m.s)s.className='seen';p.append(s)}
+  $('log').append(p);$('log').scrollTop=1e9;
+}
+function add(n,m){
+  hist[n]=[...(hist[n]||[]),m].slice(-100);save('hist',hist);
+  if(n===cur){line(m);seen(n)}
+  if(m.f!==me&&(n!==cur||!$('log').offsetParent)){unread[n]=true;draw()}
+}
+function openChat(n){
+  cur=n;delete unread[n];$('app').classList.add('chat');
+  $('title').textContent=n;$('call').hidden=false;
+  $('log').textContent='';(hist[n]||[]).forEach(line);
+  draw();seen(n);
+}
+function post(n,d){
+  d.id=Date.now();(queue[n]||=[]).push(d);keep();
+  add(n,{f:me,w:1,...d});tell(n,d);return true;
+}
+
+$('in').onclick=()=>{
+  const n=$('user').value.trim().toLowerCase();
+  if(!valid(n))return alert('Ad 3-16 karakter olmalı: sadece a-z ve rakam');
+  me=n;save('me',me);save('out',false);tries=0;start();
+};
+$('out').onclick=()=>{hang();save('out',true);peer.destroy();location.href=location.pathname};
+$('add').onclick=()=>{
+  const n=(prompt('Arkadaşının kullanıcı adı')||'').trim().toLowerCase();
+  if(valid(n)&&n!==me)befriend(n);
+};
+$('link').onclick=()=>{
+  const l=location.origin+location.pathname+'#ekle='+me;
+  navigator.clipboard.writeText(l).then(()=>alert('Link kopyalandı'),()=>prompt('Linki kopyala',l));
+};
+$('send').onclick=()=>{const x=$('txt').value.trim();if(cur&&x&&post(cur,{x}))$('txt').value=''};
+$('txt').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('send').click()};
+
+$('mic').onclick=async()=>{
+  if(rec)return rec.stop();
+  if(!cur)return;
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[],to=cur;
+    const opt={audioBitsPerSecond:32000};
+    if(MediaRecorder.isTypeSupported('audio/mp4'))opt.mimeType='audio/mp4';
+    const r=rec=new MediaRecorder(s,opt);
+    const limit=setTimeout(()=>r.stop(),60000);
+    r.ondataavailable=e=>parts.push(e.data);
+    r.onstop=()=>{
+      clearTimeout(limit);rec=null;$('mic').textContent='🎤';
+      s.getTracks().forEach(t=>t.stop());
+      const f=new FileReader();f.onload=()=>post(to,{a:f.result});
+      f.readAsDataURL(new Blob(parts,{type:r.mimeType}));
+    };
+    r.start();$('mic').textContent='⏹ Bitir';
+  }catch{alert('Mikrofon açılamadı')}
+};
+
+async function join(n,connect){
+  partner=n;$('callbox').hidden=false;$('state').textContent='Aranıyor…';
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:true});
+    if(partner!==n)return s.getTracks().forEach(t=>t.stop());
+    mic=s;connect(s);
+    call.on('stream',r=>{play('au',r);$('state').textContent='Bağlandı: '+n});
+  }catch{alert('Arama başlatılamadı. Mikrofon iznini kontrol et.');hang()}
+}
+$('call').onclick=()=>{
+  if(partner||ringing)return;
+  if(!conns[cur])return alert('Arkadaşın çevrimdışı');
+  const n=cur;
+  join(n,s=>{call=peer.call(P+n,s)});
+};
+$('yes').onclick=()=>{
+  const c=ringing;$('ring').hidden=true;
+  join(nameOf(c),s=>{ringing=null;call=c;c.answer(s)});
+};
+function hang(send=true){
+  const n=partner||ringName();
+  if(send&&n)tell(n,{t:'bye'});
+  [call,shareOut,shareIn,ringing].forEach(c=>c?.close());
+  [mic,scr].forEach(s=>s?.getTracks().forEach(t=>t.stop()));
+  call=shareOut=shareIn=ringing=mic=scr=partner=null;
+  $('video').srcObject=$('au').srcObject=null;
+  $('callbox').hidden=$('ring').hidden=true;
+  $('mute').textContent='Mikrofonu kapat';$('share').textContent='Ekran paylaş';
+}
+$('end').onclick=$('no').onclick=()=>hang();
+$('mute').onclick=()=>{
+  const t=mic?.getAudioTracks()[0];
+  if(t){t.enabled=!t.enabled;$('mute').textContent=t.enabled?'Mikrofonu kapat':'Mikrofonu aç'}
+};
+function stopShare(){
+  scr?.getTracks().forEach(t=>t.stop());shareOut?.close();
+  scr=shareOut=null;$('share').textContent='Ekran paylaş';
+  tell(partner,{t:'off'});
+}
+$('share').onclick=async()=>{
+  if(scr)return stopShare();
+  if(!$('au').srcObject)return alert('Önce arama bağlansın');
+  try{
+    scr=await navigator.mediaDevices.getDisplayMedia({video:true});
+    if(!partner)return stopShare();
+    shareOut=peer.call(P+partner,scr,{metadata:'screen'});
+    scr.getTracks()[0].onended=stopShare;
+    $('share').textContent='Paylaşımı durdur';
+  }catch{alert('Ekran paylaşılamadı (telefon tarayıcıları desteklemiyor)')}
+};
+
+let asked=false;
+async function askMic(quiet){
+  try{(await navigator.mediaDevices.getUserMedia({audio:true})).getTracks().forEach(t=>t.stop());if(!quiet)alert('Mikrofon izni tamam')}
+  catch{alert('Mikrofon izni kapalı. Chrome ⋮ → Ayarlar → Site ayarları → Mikrofon bölümünden bu siteye izin ver.')}
+}
+function setBg(u){
+  document.querySelector('main').style.backgroundImage=u?`linear-gradient(#0007,#0007),url("${u}")`:'';
+  $('bgdel').hidden=!u;
+}
+$('menu').onclick=()=>$('app').classList.toggle('chat');
+$('perm').onclick=()=>askMic();
+$('bgpick').onclick=()=>$('bgfile').click();
+$('bgdel').onclick=()=>{setBg('');save('bg','')};
+$('bgfile').onchange=()=>{
+  const f=$('bgfile').files[0];if(!f)return;
+  const url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{
+    const k=Math.min(1,1280/Math.max(im.width,im.height)),c=el('canvas');
+    c.width=im.width*k;c.height=im.height*k;
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+    const d=c.toDataURL('image/jpeg',.75);
+    setBg(d);save('bg',d);URL.revokeObjectURL(url);$('bgfile').value='';
+  };
+  im.onerror=()=>alert('Fotoğraf açılamadı');
+  im.src=url;
+};
+setBg(load('bg',''));
+if(me){$('user').value=me;if(!load('out',false))start()}
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});</script>
+</body>
+</html>
